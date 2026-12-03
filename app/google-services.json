@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "651679993195",
+    "project_id": "sensoragua-6aa17",
+    "storage_bucket": "sensoragua-6aa17.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:651679993195:android:e762139732d0293e84102e",
+        "android_client_info": {
+          "package_name": "com.example.sensoragua"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCK8afPzux7_2sirD0uFyWJj7nVGtZOMTI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
