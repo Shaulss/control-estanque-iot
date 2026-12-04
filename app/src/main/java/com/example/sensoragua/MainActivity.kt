@@ -49,7 +49,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-// Paleta personalizada (Azul marino, celeste agua y acentos dorados)
 private val AzulMarino = Color(0xFF0F2942)
 private val AzulAgua = Color(0xFF1E88E5)
 private val Dorado = Color(0xFFD4AF37)
@@ -58,13 +57,8 @@ private val VerdeActivo = Color(0xFF2E7D32)
 private val RojoAlerta = Color(0xFFC62828)
 private val AmbarAviso = Color(0xFFEF6C00)
 
-// UUID estándar para módulos Bluetooth Serial SPP (HC-05 / HC-06)
 private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
-
-// Capacidad del recipiente calibrado en Arduino (3.0 litros útiles)
 private const val CAPACIDAD_LITROS = 3.0f
-
-// Credenciales locales autorizadas (ISO 27400 - modo offline/Bluetooth)
 private const val CORREO_AUTORIZADO = "admin@sensoragua.cl"
 private const val CLAVE_AUTORIZADA = "123456"
 
@@ -215,6 +209,7 @@ fun PantallaLoginLocal(onLoginExitoso: () -> Unit) {
 fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val simboloPct = '%'
 
     var porcentaje by rememberSaveable { mutableIntStateOf(0) }
     var mensaje by rememberSaveable { mutableStateOf("Esperando datos...") }
@@ -231,7 +226,7 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
 
     fun registrarEvento(texto: String) {
         val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        historialEventos.add(0, "[$hora]$texto")
+        historialEventos.add(0, "[$hora] $texto")
         if (historialEventos.size > 25) {
             historialEventos.removeAt(historialEventos.lastIndex)
         }
@@ -351,13 +346,13 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
                                 if (bombaAnterior != -1 && bmpLimpio != bombaAnterior) {
                                     val origenAccion = if (mdLimpio == "A") "automático" else "manual"
                                     if (bmpLimpio == 1) {
-                                        registrarEvento("Bomba ENCENDIDA ($origenAccion) al$pctLimpio%.")
+                                        registrarEvento("Bomba ENCENDIDA ($origenAccion) al $pctLimpio$simboloPct.")
                                     } else {
-                                        registrarEvento("Bomba APAGADA ($origenAccion) al$pctLimpio%.")
+                                        registrarEvento("Bomba APAGADA ($origenAccion) al $pctLimpio$simboloPct.")
                                     }
                                 }
                                 if (mensajeAnterior.isNotEmpty() && msgLimpio != mensajeAnterior) {
-                                    registrarEvento("Nivel $pctLimpio\% ->$msgLimpio")
+                                    registrarEvento("Nivel $pctLimpio$simboloPct -> $msgLimpio")
                                 }
 
                                 bombaAnterior = bmpLimpio
@@ -417,20 +412,22 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
     val faltaPorcentaje = (100 - porcentaje).coerceIn(0, 100)
     val litrosActuales = (porcentaje / 100f) * CAPACIDAD_LITROS
     val litrosFaltantes = (CAPACIDAD_LITROS - litrosActuales).coerceAtLeast(0f)
+    val litrosActTxt = String.format(Locale.US, "%.2f", litrosActuales)
+    val litrosFaltTxt = String.format(Locale.US, "%.2f", litrosFaltantes)
 
     val resumenTiempoReal = when {
         estadoConexion != "Conectado" ->
             "Dispositivo sin enlace activo. Pulsa 'Conectar' para recibir telemetría en vivo."
         porcentaje == 100 ->
-            "Estanque al 100% (${String.format(Locale.US, "%.2f", litrosActuales)} L). Llenado completo, bomba apagada."
+            "Estanque al 100$simboloPct ($litrosActTxt L). Llenado completo, bomba apagada."
         bombaActiva == 1 && modo == "A" ->
-            "Llenando automáticamente al $porcentaje%. Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para completar los 3.0 L."
+            "Llenando automáticamente al $porcentaje$simboloPct. Falta $faltaPorcentaje$simboloPct ($litrosFaltTxt L) para completar los 3.0 L."
         bombaActiva == 1 && modo == "M" ->
-            "Llenado manual activo al $porcentaje%. Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
+            "Llenado manual activo al $porcentaje$simboloPct. Falta $faltaPorcentaje$simboloPct ($litrosFaltTxt L) para llenarse."
         porcentaje <= 15 ->
-            "¡ALERTA CRÍTICA ($porcentaje\%)! Quedan ${String.format(Locale.US, "%.2f", litrosActuales)} L y falta $faltaPorcentaje% para llenarse."
+            "¡ALERTA CRÍTICA ($porcentaje$simboloPct)! Quedan $litrosActTxt L y falta $faltaPorcentaje$simboloPct para llenarse."
         else ->
-            "Nivel estable al $porcentaje\% (${String.format(Locale.US, "%.2f", litrosActuales)} L). Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
+            "Nivel estable al $porcentaje$simboloPct ($litrosActTxt L). Falta $faltaPorcentaje$simboloPct ($litrosFaltTxt L) para llenarse."
     }
 
     val nivelAnimado by animateFloatAsState(
@@ -458,7 +455,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Encabezado con estado Bluetooth, Conectar y Salir
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -536,7 +532,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             }
         }
 
-        // 2. Tarjeta principal con estanque visual y datos de llenado
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -570,7 +565,7 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
                             )
                     )
                     Text(
-                        text = "$porcentaje%",
+                        text = "$porcentaje$simboloPct",
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
                         color = if (porcentaje > 45) Color.White else AzulMarino,
@@ -590,13 +585,13 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
                         letterSpacing = 1.sp
                     )
                     Text(
-                        text = "$porcentaje%",
+                        text = "$porcentaje$simboloPct",
                         fontSize = 36.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = AzulMarino
                     )
                     Text(
-                        text = "Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse",
+                        text = "Falta $faltaPorcentaje$simboloPct ($litrosFaltTxt L) para llenarse",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF475569)
@@ -617,7 +612,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             }
         }
 
-        // 3. Tarjetas de estado rápido (Modo y Bomba)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -636,7 +630,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             )
         }
 
-        // 4. Tarjeta de información en tiempo real
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -661,7 +654,7 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
                         color = AzulMarino
                     )
                     Text(
-                        text = "${String.format(Locale.US, "%.2f", litrosActuales)} / 3.00 L",
+                        text = "$litrosActTxt / 3.00 L",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = AzulAgua
@@ -677,7 +670,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             }
         }
 
-        // 5. Tarjeta de controles
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -805,7 +797,6 @@ fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
             }
         }
 
-        // 6. Bitácora de actividad en vivo
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -881,3 +872,18 @@ fun EstadoMiniCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
+                text = titulo,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.Gray,
+                letterSpacing = 1.sp
+            )
+            Text(
+                text = valor,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = colorAcento
+            )
+        }
+    }
+}
