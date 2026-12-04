@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -61,6 +64,10 @@ private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34
 // Capacidad del recipiente calibrado en Arduino (3.0 litros útiles)
 private const val CAPACIDAD_LITROS = 3.0f
 
+// Credenciales locales autorizadas (ISO 27400 - modo offline/Bluetooth)
+private const val CORREO_AUTORIZADO = "admin@sensoragua.cl"
+private const val CLAVE_AUTORIZADA = "123456"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,7 +78,132 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = FondoGris
                 ) {
-                    PantallaSensorAguaBluetooth()
+                    AppSensorAgua()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AppSensorAgua() {
+    var sesionIniciada by rememberSaveable { mutableStateOf(false) }
+
+    if (!sesionIniciada) {
+        PantallaLoginLocal(
+            onLoginExitoso = { sesionIniciada = true }
+        )
+    } else {
+        PantallaSensorAguaBluetooth(
+            onCerrarSesion = { sesionIniciada = false }
+        )
+    }
+}
+
+@Composable
+fun PantallaLoginLocal(onLoginExitoso: () -> Unit) {
+    var correo by rememberSaveable { mutableStateOf(CORREO_AUTORIZADO) }
+    var clave by rememberSaveable { mutableStateOf("") }
+    var mensajeError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Control de Estanque",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AzulMarino
+                )
+                Text(
+                    text = "Acceso autorizado IoT (ISO 27400)",
+                    fontSize = 13.sp,
+                    color = Color.Gray
+                )
+
+                OutlinedTextField(
+                    value = correo,
+                    onValueChange = {
+                        correo = it
+                        mensajeError = null
+                    },
+                    label = { Text("Correo electrónico") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = clave,
+                    onValueChange = {
+                        clave = it
+                        mensajeError = null
+                    },
+                    label = { Text("Contraseña") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                if (mensajeError != null) {
+                    Text(
+                        text = mensajeError!!,
+                        color = RojoAlerta,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        val emailLimpio = correo.trim()
+                        if (emailLimpio.isEmpty() || clave.isEmpty()) {
+                            mensajeError = "Ingresa correo y contraseña."
+                        } else if (
+                            emailLimpio.equals(CORREO_AUTORIZADO, ignoreCase = true) &&
+                            clave == CLAVE_AUTORIZADA
+                        ) {
+                            mensajeError = null
+                            onLoginExitoso()
+                        } else {
+                            mensajeError = "Credenciales inválidas."
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AzulMarino,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text(
+                        text = "Iniciar Sesión",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
                 }
             }
         }
@@ -80,7 +212,7 @@ class MainActivity : ComponentActivity() {
 
 @SuppressLint("MissingPermission")
 @Composable
-fun PantallaSensorAguaBluetooth() {
+fun PantallaSensorAguaBluetooth(onCerrarSesion: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -91,7 +223,6 @@ fun PantallaSensorAguaBluetooth() {
     var estadoConexion by rememberSaveable { mutableStateOf("Desconectado") }
     val nombreDispositivo = "HC-05"
 
-    // Historial en tiempo real de eventos ocurridos en el estanque
     val historialEventos = remember { mutableStateListOf<String>() }
 
     var socketActual by remember { mutableStateOf<BluetoothSocket?>(null) }
@@ -100,7 +231,7 @@ fun PantallaSensorAguaBluetooth() {
 
     fun registrarEvento(texto: String) {
         val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        historialEventos.add(0, "[$hora] $texto")
+        historialEventos.add(0, "[$hora]$texto")
         if (historialEventos.size > 25) {
             historialEventos.removeAt(historialEventos.lastIndex)
         }
@@ -213,7 +344,6 @@ fun PantallaSensorAguaBluetooth() {
                                 val mdLimpio = if (md == "A" || md == "M") md else modo
                                 val msgLimpio = if (msg.isNotEmpty()) msg else mensaje
 
-                                // Detectar cambios importantes para mostrarlos en la bitácora en vivo
                                 if (modoAnterior.isNotEmpty() && mdLimpio != modoAnterior) {
                                     val nombreModo = if (mdLimpio == "A") "AUTOMÁTICO" else "MANUAL"
                                     registrarEvento("Cambio de operación a modo $nombreModo.")
@@ -221,13 +351,13 @@ fun PantallaSensorAguaBluetooth() {
                                 if (bombaAnterior != -1 && bmpLimpio != bombaAnterior) {
                                     val origenAccion = if (mdLimpio == "A") "automático" else "manual"
                                     if (bmpLimpio == 1) {
-                                        registrarEvento("Bomba ENCENDIDA ($origenAccion) al $pctLimpio%.")
+                                        registrarEvento("Bomba ENCENDIDA ($origenAccion) al$pctLimpio%.")
                                     } else {
-                                        registrarEvento("Bomba APAGADA ($origenAccion) al $pctLimpio%.")
+                                        registrarEvento("Bomba APAGADA ($origenAccion) al$pctLimpio%.")
                                     }
                                 }
                                 if (mensajeAnterior.isNotEmpty() && msgLimpio != mensajeAnterior) {
-                                    registrarEvento("Nivel $pctLimpio% -> $msgLimpio")
+                                    registrarEvento("Nivel $pctLimpio\% ->$msgLimpio")
                                 }
 
                                 bombaAnterior = bmpLimpio
@@ -284,7 +414,6 @@ fun PantallaSensorAguaBluetooth() {
         }
     }
 
-    // Cálculos en tiempo real para el resumen detallado
     val faltaPorcentaje = (100 - porcentaje).coerceIn(0, 100)
     val litrosActuales = (porcentaje / 100f) * CAPACIDAD_LITROS
     val litrosFaltantes = (CAPACIDAD_LITROS - litrosActuales).coerceAtLeast(0f)
@@ -295,13 +424,13 @@ fun PantallaSensorAguaBluetooth() {
         porcentaje == 100 ->
             "Estanque al 100% (${String.format(Locale.US, "%.2f", litrosActuales)} L). Llenado completo, bomba apagada."
         bombaActiva == 1 && modo == "A" ->
-            "Llenando automáticamente al $porcentaje%. Falta $faltaPorcentaje% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para completar los 3.0 L."
+            "Llenando automáticamente al $porcentaje%. Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para completar los 3.0 L."
         bombaActiva == 1 && modo == "M" ->
-            "Llenado manual activo al $porcentaje%. Falta $faltaPorcentaje% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
+            "Llenado manual activo al $porcentaje%. Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
         porcentaje <= 15 ->
-            "¡ALERTA CRÍTICA ($porcentaje%)! Quedan ${String.format(Locale.US, "%.2f", litrosActuales)} L y falta $faltaPorcentaje% para llenarse."
+            "¡ALERTA CRÍTICA ($porcentaje\%)! Quedan ${String.format(Locale.US, "%.2f", litrosActuales)} L y falta $faltaPorcentaje% para llenarse."
         else ->
-            "Nivel estable al $porcentaje% (${String.format(Locale.US, "%.2f", litrosActuales)} L). Falta $faltaPorcentaje% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
+            "Nivel estable al $porcentaje\% (${String.format(Locale.US, "%.2f", litrosActuales)} L). Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse."
     }
 
     val nivelAnimado by animateFloatAsState(
@@ -329,7 +458,7 @@ fun PantallaSensorAguaBluetooth() {
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Encabezado con estado Bluetooth y botón Conectar
+        // 1. Encabezado con estado Bluetooth, Conectar y Salir
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -338,12 +467,12 @@ fun PantallaSensorAguaBluetooth() {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Control de Estanque",
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = AzulMarino
                 )
                 Text(
-                    text = "Telemetría Bluetooth ($nombreDispositivo)",
+                    text = "Bluetooth ($nombreDispositivo)",
                     fontSize = 12.sp,
                     color = Color.Gray
                 )
@@ -351,25 +480,25 @@ fun PantallaSensorAguaBluetooth() {
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(colorConexion.copy(alpha = 0.12f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(colorConexion)
                     )
                     Text(
                         text = estadoConexion,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colorConexion
                     )
@@ -383,13 +512,25 @@ fun PantallaSensorAguaBluetooth() {
                             intentoConexion++
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "Conectar",
                         color = AzulAgua,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
+                    )
+                }
+
+                TextButton(
+                    onClick = onCerrarSesion,
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Salir",
+                        color = RojoAlerta,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
                     )
                 }
             }
@@ -455,7 +596,7 @@ fun PantallaSensorAguaBluetooth() {
                         color = AzulMarino
                     )
                     Text(
-                        text = "Falta $faltaPorcentaje% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse",
+                        text = "Falta $faltaPorcentaje\% (${String.format(Locale.US, "%.2f", litrosFaltantes)} L) para llenarse",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF475569)
@@ -495,7 +636,7 @@ fun PantallaSensorAguaBluetooth() {
             )
         }
 
-        // 4. Tarjeta de información en tiempo real (diagnóstico vivo)
+        // 4. Tarjeta de información en tiempo real
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -664,7 +805,7 @@ fun PantallaSensorAguaBluetooth() {
             }
         }
 
-        // 6. Bitácora de actividad en vivo (consola dentro de la app)
+        // 6. Bitácora de actividad en vivo
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
@@ -740,18 +881,3 @@ fun EstadoMiniCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = titulo,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Gray,
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = valor,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = colorAcento
-            )
-        }
-    }
-}
